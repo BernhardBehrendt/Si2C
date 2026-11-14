@@ -1,0 +1,29 @@
+#!/bin/sh
+"exec" "$HOME/.local/share/kokoro-de/bin/python" "$0" "$@"
+"""Plays raw audio from stdin (16-bit mono) on the default output device.
+
+    ... | kokoro-play [SAMPLE_RATE]
+
+Used by kokoro-say for the German voice. Unlike ffplay it never skips audio: when the
+stream stalls (the voice is still being generated) it plays silence and then carries on
+exactly where it stopped.
+"""
+import sys
+
+import sounddevice as sd
+
+rate = int(sys.argv[1]) if len(sys.argv) > 1 else 24000
+BLOCK = rate // 10 * 2          # 0.1 s of 16-bit samples
+
+with sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
+    pending = b""
+    while True:
+        data = sys.stdin.buffer.read1(BLOCK)
+        if not data:
+            break
+        data = pending + data
+        usable = len(data) - len(data) % 2
+        pending = data[usable:]
+        if usable:
+            stream.write(data[:usable])
+    # leaving the "with" block waits until everything written has been played

@@ -1,0 +1,142 @@
+#!/bin/sh
+"exec" "$HOME/.local/share/kokoro-de/bin/python" "$0" "$@"
+"""German speech generator for kokoro-say (Thorsten-Voice Kokoro).
+
+    kokoro-de-gen TEXTFILE [TEMPO]  >  raw audio
+
+Reads TEXTFILE and writes the speech to stdout as raw audio (16-bit mono, 24 kHz),
+passage by passage as it is generated. kokoro-say pipes it into one player, so there
+are no gaps from starting a player per passage; all pauses are set here.
+
+The voice is always generated at its natural speed: the model's own speed setting
+swallows word endings ("eigene" becomes "eigen"). kokoro-say speeds the finished audio
+up instead, by TEMPO, which keeps every sound. TEMPO is only used here to lengthen the
+inserted pauses so that they come out at the lengths below after the speed-up.
+
+Runs in its own environment (~/.local/share/kokoro-de) because the German model needs
+modified versions of the kokoro and misaki libraries; the English voice does not use it.
+"""
+import os
+import re
+import sys
+import warnings
+
+warnings.filterwarnings("ignore")
+
+# KOKORO_DE_REPO / KOKORO_DE_VOICE switch to another voice of the same family, for example
+# Thorsten-Voice/Kokoro-Hessisch with the voice name "hessisch".
+REPO = os.environ.get("KOKORO_DE_REPO", "Thorsten-Voice/Kokoro")
+NAME = os.environ.get("KOKORO_DE_VOICE", "thorsten")
+VARIANT = ""            # "" = the repository's default checkpoint; "_ep10" etc. pick another
+VOICE = f"voices/{NAME}{VARIANT}.pt"
+MODEL = f"model{VARIANT}.pth"
+SAMPLE_RATE = 24000
+MODEL_SPEED = 1.0       # keep at 1.0; set the tempo with DE_SPEED in kokoro-say
+
+# Pauses in seconds, as heard after the speed-up. The model pauses about 0.25 s between
+# sentences by itself; the silence it puts around each passage is cut off and replaced by these.
+PARAGRAPH_PAUSE = 0.45      # after a paragraph (blank line)
+LINE_PAUSE = 0.35           # after a line break without a blank line (heading, list item)
+JOIN_PAUSE = 0.2            # where the model itself splits a long paragraph
+EDGE = 0.04                 # margin kept around each passage when cutting silence
+
+
+def units(text):
+    """Split text into (passage, pause after it). Hard-wrapped lines are rejoined."""
+    result = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [line.strip() for line in block.split("\n") if line.strip()]
+        passages, current = [], ""
+        for line in lines:
+            current = f"{current} {line}".strip()
+            # a full line that stops mid-sentence is a wrapped line: keep collecting
+            if len(line) > 50 and not re.search(r"[.!?:;…\"”“)\]]$", line):
+                continue
+            passages.append(current)
+            current = ""
+        if current:
+            passages.append(current)
+        for i, passage in enumerate(passages):
+            result.append((passage, PARAGRAPH_PAUSE if i == len(passages) - 1 else LINE_PAUSE))
+    return result
+
+
+def trim(samples, np):
+    """Cut the silence at both ends of a passage.
+
+    Returns the passage and how long it is nearly silent at its start and at its end
+    (quiet word endings and breaths are kept, but count towards the pause that is heard).
+    """
+    level = np.abs(samples)
+    if not len(level) or level.max() <= 0:
+        return samples, 0.0, 0.0
+    window = max(int(0.01 * SAMPLE_RATE), 1)
+    smooth = np.convolve(level, np.ones(window) / window, "same")
+    audible = np.where(smooth > 0.003 * level.max())[0]    # low, so quiet endings are kept
+    clear = np.where(smooth > 0.02 * level.max())[0]
+    if not len(audible) or not len(clear):
+        return samples, 0.0, 0.0
+    keep = int(EDGE * SAMPLE_RATE)
+    start, end = max(audible[0] - keep, 0), min(audible[-1] + keep, len(samples))
+    return samples[start:end], (clear[0] - start) / SAMPLE_RATE, (end - clear[-1]) / SAMPLE_RATE
+
+
+def main():
+    tempo = float(sys.argv[2]) if len(sys.argv) > 2 else 1.0
+    with open(sys.argv[1], encoding="utf-8") as f:
+        text = f.read()
+
+    # Audio goes to the real stdout; anything the libraries print goes to stderr.
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+
+    import numpy as np
+    import torch
+    from huggingface_hub import hf_hub_download
+    from kokoro import KModel, KPipeline
+
+    config = hf_hub_download(REPO, "config.json")
+    model = KModel(repo_id="hexgrad/Kokoro-82M", config=config,
+                   model=hf_hub_download(REPO, MODEL)).eval()
+    pipeline = KPipeline(lang_code="d", repo_id="hexgrad/Kokoro-82M", model=model)
+
+    # The German phonemiser can emit 'ʏ' (short ü), which the model does not know; the
+    # model's authors map it to 'y', as was done for the training data.
+    original_g2p = pipeline.g2p
+
+    def g2p(passage):
+        phonemes, tokens = original_g2p(passage)
+        return phonemes.replace("ʏ", "y"), tokens
+
+    pipeline.g2p = g2p
+    voice = torch.load(hf_hub_download(REPO, VOICE), map_location="cpu", weights_only=True)
+
+    def emit(samples):
+        out.write((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+        out.flush()
+
+    def silence(seconds):
+        return np.zeros(int(max(seconds, 0) * SAMPLE_RATE), dtype=np.float32)
+
+    try:
+        emit(silence(0.1))                   # lets the player open the audio device
+        owed, quiet_before = None, 0.0       # pause still to insert, quiet end of the last passage
+        for passage, pause in units(text):
+            spoke = False
+            for _, _, audio in pipeline(passage, voice=voice, speed=MODEL_SPEED):
+                samples = audio.cpu().numpy() if hasattr(audio, "cpu") else np.asarray(audio)
+                samples, quiet_start, quiet_end = trim(samples.astype(np.float32), np)
+                if owed is not None:
+                    # pauses are lengths after the speed-up, hence "* tempo"
+                    emit(silence(owed * tempo - quiet_before - quiet_start))
+                emit(samples)
+                owed, quiet_before, spoke = JOIN_PAUSE, quiet_end, True
+            if spoke:
+                owed = pause
+        emit(silence(0.25))                  # so the last word is not cut off
+    except BrokenPipeError:
+        pass                                 # the player was stopped
+
+
+if __name__ == "__main__":
+    main()

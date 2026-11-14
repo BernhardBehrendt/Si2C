@@ -1,0 +1,137 @@
+#!/bin/zsh
+# Ask the user a question out loud and get their spoken answer back as text.
+#   voice-ask [--from NAME] [--de] [--lang CODE] [--no-speak] "question"
+#   --de speaks the question with the German voice.
+#
+# Speaks the question (kokoro-say), records the microphone, shows a dialog with
+# a Done button, then prints the transcript on stdout. Blocks until answered, so
+# the answer returns to whichever agent called it. Concurrent callers queue up
+# in the order they asked.
+#
+# Exit codes: 0 answer on stdout · 2 user cancelled · 3 nothing heard · 1 error
+
+# Per-machine settings: KOKORO_* / VOICE_ASK_* variables in this file override the defaults below.
+[[ -f $HOME/.config/kokoro-voice/config ]] && { set -a; source $HOME/.config/kokoro-voice/config; set +a }
+
+MIC=${VOICE_ASK_MIC:-}                           # microphone name; empty = the Mac's built-in one
+MODEL=${VOICE_ASK_MODEL:-mlx-community/whisper-large-v3-turbo-asr-fp16}
+LANG_CODE=${VOICE_ASK_LANG:-}                    # empty = auto-detect
+MAX_SECONDS=${VOICE_ASK_MAX_SECONDS:-240}        # recording stops by itself after this
+STT=$HOME/.local/bin/mlx_audio.stt.generate
+SAY=$HOME/.local/bin/kokoro-say
+FFMPEG=${commands[ffmpeg]:-/opt/homebrew/bin/ffmpeg}
+STATE=$HOME/.cache/voice-ask
+KOKORO=$HOME/.cache/kokoro-say
+
+export HF_HUB_OFFLINE=1    # models are cached; never contact the model hub
+
+zmodload zsh/datetime
+setopt null_glob
+
+from= speak=1 de=
+while (( $# )); do
+  case $1 in
+    -f|--from) from=$2; shift 2 ;;
+    -l|--lang) LANG_CODE=$2; shift 2 ;;
+    --no-speak) speak=0; shift ;;
+    --de) de=1; shift ;;
+    -h|--help) sed -n '2,12p' $0 | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+question="$*"
+[[ -z $question ]] && { print -u2 "voice-ask: no question given"; exit 1 }
+
+mkdir -p $STATE/queue
+ticket=$STATE/queue/$EPOCHREALTIME.$$
+work=$(mktemp -d $STATE/rec.XXXXXX)
+rec_pid= have_lock=0
+
+cleanup() {
+  [[ -n $rec_pid ]] && kill $rec_pid 2>/dev/null
+  rm -rf $work $ticket
+  (( have_lock )) && rm -rf $STATE/lock
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+# --- wait for our turn: oldest live ticket goes first, then take the lock ---
+print $$ > $ticket
+while true; do
+  for t in $STATE/queue/*(N); do
+    kill -0 ${t:e} 2>/dev/null || rm -f $t      # caller died while waiting
+  done
+  tickets=($STATE/queue/*(N))
+  if [[ $tickets[1] == $ticket ]]; then
+    if mkdir $STATE/lock 2>/dev/null; then
+      have_lock=1; print $$ > $STATE/lock/pid; break
+    fi
+    kill -0 "$(<$STATE/lock/pid)" 2>/dev/null || rm -rf $STATE/lock
+  fi
+  sleep 0.3
+done
+
+# --- speak the question and wait until all queued speech has finished ---
+if (( speak )) && [[ -x $SAY ]]; then
+  if [[ -n $de ]]; then $SAY --de "${from:+Frage von $from. }$question"
+  else $SAY "${from:+Question from $from. }$question"; fi
+  deadline=$(( EPOCHSECONDS + 120 ))
+  while (( EPOCHSECONDS < deadline )); do
+    pending=($KOKORO/queue/*.txt(N))
+    (( ! $#pending )) && [[ ! -d $KOKORO/lock ]] && break
+    sleep 0.2
+  done
+fi
+
+# --- record ---
+# Without a configured microphone, use the built-in one (never AirPods or other headsets,
+# even when they are the system default); fall back to the system default input.
+if [[ -z $MIC ]]; then
+  MIC=$($FFMPEG -hide_banner -f avfoundation -list_devices true -i "" 2>&1 |
+    sed -n '/audio devices/,$p' | sed -n 's/.*\] \[[0-9]*\] //p' |
+    grep -m1 -E '^(MacBook|iMac|Mac|Built-in).*Micro(ph|f)on')
+  [[ -z $MIC ]] && MIC=default
+fi
+wav=$work/answer.wav
+$FFMPEG -nostdin -hide_banner -loglevel error -f avfoundation -i ":$MIC" \
+  -ac 1 -ar 16000 -t $MAX_SECONDS -y $wav </dev/null 2>$work/ffmpeg.log &
+rec_pid=$!
+sleep 0.4
+if ! kill -0 $rec_pid 2>/dev/null; then
+  print -u2 "voice-ask: could not record from \"$MIC\": $(<$work/ffmpeg.log)"
+  rec_pid=; exit 1
+fi
+afplay /System/Library/Sounds/Tink.aiff 2>/dev/null &!
+
+# --- dialog: Return = Done ---
+osascript - "$question" "${from:+ — $from}" $MAX_SECONDS >/dev/null 2>$work/dialog.log <<'EOF'
+on run argv
+  set q to (item 1 of argv) & return & return & "● Recording — press Return when you have finished speaking."
+  set t to "Voice ask" & (item 2 of argv)
+  tell me to activate
+  display dialog q with title t buttons {"Cancel", "Done"} default button "Done" cancel button "Cancel" giving up after ((item 3 of argv) as integer)
+end run
+EOF
+dialog_status=$?
+
+kill -INT $rec_pid 2>/dev/null
+wait $rec_pid 2>/dev/null
+rec_pid=
+
+if (( dialog_status )); then
+  print -u2 "voice-ask: the user cancelled without answering"
+  exit 2
+fi
+[[ -s $wav ]] || { print -u2 "voice-ask: recording is empty: $(<$work/ffmpeg.log)"; exit 1 }
+
+# --- transcribe ---
+PYTHONWARNINGS=ignore $STT --model $MODEL --audio $wav --output-path $work/answer \
+  --format txt ${LANG_CODE:+--language} $LANG_CODE >$work/stt.log 2>&1
+answer=$(tr '\n' ' ' < $work/answer.txt 2>/dev/null | sed 's/^ *//; s/ *$//')
+if [[ ! -f $work/answer.txt ]]; then
+  print -u2 "voice-ask: transcription failed: $(tail -3 $work/stt.log)"
+  exit 1
+fi
+[[ -z $answer ]] && { print -u2 "voice-ask: nothing was heard"; exit 3 }
+print -r -- "$answer"

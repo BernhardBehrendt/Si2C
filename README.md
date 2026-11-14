@@ -100,10 +100,6 @@ Settings that are only in the files:
 - **Language detection** (`bin/kokoro-say`): the word lists in `detect_lang`.
 - **Explain prompt** (`bin/kokoro-explain`): `PROMPT_TEMPLATE`.
 
-To try the Hessian dialect voice, set `KOKORO_DE_REPO=Thorsten-Voice/Kokoro-Hessisch` and
-`KOKORO_DE_VOICE=hessisch` in the config file and run one German sentence while online, so
-the model can download.
-
 ## Claude Code integration
 
 `claude/CLAUDE-voice.md` holds two sections that the installer appends to

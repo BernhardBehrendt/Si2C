@@ -23,8 +23,7 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-# KOKORO_DE_REPO / KOKORO_DE_VOICE switch to another voice of the same family, for example
-# Thorsten-Voice/Kokoro-Hessisch with the voice name "hessisch".
+# KOKORO_DE_REPO / KOKORO_DE_VOICE switch to another voice of the same model family.
 REPO = os.environ.get("KOKORO_DE_REPO", "Thorsten-Voice/Kokoro")
 NAME = os.environ.get("KOKORO_DE_VOICE", "thorsten")
 VARIANT = ""            # "" = the repository's default checkpoint; "_ep10" etc. pick another

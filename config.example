@@ -10,7 +10,7 @@
 # --- German voice (kokoro-say, kokoro-de-gen) ---
 #KOKORO_DE_SPEED=1.12           # real tempo of the finished audio, 1.0 = natural
 #KOKORO_DE_REPO=Thorsten-Voice/Kokoro
-#KOKORO_DE_VOICE=thorsten       # e.g. repo Thorsten-Voice/Kokoro-Hessisch with voice "hessisch"
+#KOKORO_DE_VOICE=thorsten       # voice name inside that repository
 
 # --- Explain shortcut (kokoro-explain) ---
 #KOKORO_EXPLAIN_MODEL=sonnet    # Claude model that retells the text

@@ -194,7 +194,12 @@ fi
 
 # --- Done ------------------------------------------------------------------------
 step "Done"
-[[ -x $BIN/claude ]] || info "Note: Claude Code was not found at $BIN/claude. The Explain shortcut needs it; Speak and Stop work without."
+if claude_path=$($BIN/kokoro-explain --which-claude); then
+  info "Claude Code found: $claude_path"
+else
+  info "Note: Claude Code was not found. The Explain shortcut needs it; Speak and Stop work without."
+  info "If it is installed somewhere unusual, set KOKORO_CLAUDE in ~/.config/kokoro-voice/config."
+fi
 info "Try it:  $BIN/kokoro-say \"Hello from Kokoro.\""
 info "The first spoken question (voice-ask) makes macOS ask for microphone access for your terminal."
 info "If a shortcut does not react in an app that was already open, quit and reopen that app once."

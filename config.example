@@ -14,6 +14,7 @@
 
 # --- Explain shortcut (kokoro-explain) ---
 #KOKORO_EXPLAIN_MODEL=sonnet    # Claude model that retells the text
+#KOKORO_CLAUDE=                 # path to Claude Code; empty = found automatically
 
 # --- Spoken questions (voice-ask) ---
 #VOICE_ASK_MIC="MacBook Pro Microphone"   # empty = the Mac's built-in microphone

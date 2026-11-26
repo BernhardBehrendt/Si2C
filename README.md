@@ -22,9 +22,8 @@ Explain shortcut sends the selected text to Claude.
 - A Mac with Apple Silicon (M1 or newer). Tested on macOS 27.
 - [Homebrew](https://brew.sh)
 - About 5 GB of free disk space
-- Optional: [Claude Code](https://claude.com/claude-code), installed with its native installer
-  (`~/.local/bin/claude`) and signed in. Read aloud works without it; the other three
-  features need it.
+- Optional: [Claude Code](https://claude.com/claude-code), signed in. Read aloud works
+  without it; the other three features need it.
 
 ## Install
 
@@ -175,6 +174,7 @@ only, copy `config.example` to `~/.config/kokoro-voice/config` and set the varia
 | `KOKORO_DE_REPO` | `Thorsten-Voice/Kokoro` | German model repository |
 | `KOKORO_DE_VOICE` | `thorsten` | German voice name inside that repository |
 | `KOKORO_EXPLAIN_MODEL` | `sonnet` | Claude model used by the Explain shortcut |
+| `KOKORO_CLAUDE` | found automatically | Path to Claude Code, if it is installed somewhere unusual |
 | `VOICE_ASK_MIC` | empty | Microphone name; empty picks the Mac's built-in microphone |
 | `VOICE_ASK_LANG` | empty | Transcription language, for example `de`; empty detects it |
 | `VOICE_ASK_MAX_SECONDS` | `240` | Longest answer that is recorded |
@@ -199,7 +199,8 @@ Changing the scripts changes the defaults for everyone who pulls the change.
 | `echo text \| kokoro-say` | Read the text from stdin. |
 | `kokoro-say --stop` | Stop speaking, clear the queue, cancel an explanation that is still being written. |
 | `kokoro-say --detect "text"` | Print `de` or `en` and speak nothing. |
-| `echo text \| kokoro-explain` | Retell the text with Claude, then speak it. The last result is saved in `~/.cache/kokoro-say/last-explanation.txt`. |
+| `echo text \| kokoro-explain` | Retell the text with Claude, then speak it. The last result is saved in `~/.cache/kokoro-say/last-explanation.txt`, Claude Code's messages in `explain.log` next to it. |
+| `kokoro-explain --which-claude` | Print where Claude Code was found. |
 | `voice-ask "question"` | Speak a question, record the answer, print the transcript. |
 
 `voice-ask` options: `--from NAME` says who is asking, `--de` speaks the question in German,

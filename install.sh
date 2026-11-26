@@ -59,13 +59,14 @@ info "macOS on Apple Silicon with Homebrew: ok"
 # kokoro-voice. Move them, and update the install record and ~/.claude/CLAUDE.md to match.
 for old new in $HOME/.config/kokoro-voice $HOME/.config/si2c \
                $HOME/.local/share/kokoro-voice $HOME/.local/share/si2c; do
-  [[ -d $old ]] || continue
-  if [[ -e $new ]]; then
+  if [[ -d $old && -e $new ]]; then
     info "Note: $old is from an earlier version; $new already exists, so it was left alone."
     continue
+  elif [[ -d $old ]]; then
+    mv $old $new
+    info "Moved $old to $new"
   fi
-  mv $old $new
-  info "Moved $old to $new"
+  # the record entry is updated also when the old folder was never created
   if [[ -f $RECORD ]] && grep -qFx -- "path $old" $RECORD; then
     awk -v o="path $old" -v n="path $new" '$0 == o { $0 = n } 1' $RECORD > $RECORD.tmp
     cat $RECORD.tmp > $RECORD && rm -f $RECORD.tmp

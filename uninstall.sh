@@ -297,11 +297,7 @@ nothing
 # --- 9. Homebrew packages ----------------------------------------------------------
 step "Removing the Homebrew packages the installer added"
 command -v brew >/dev/null || { [[ -x /opt/homebrew/bin/brew ]] && path+=(/opt/homebrew/bin) } || true
-# Libraries that no installed package needs any more. The list is taken before and after
-# removing the packages, so only the libraries these packages pulled in are removed.
-unneeded() { HOMEBREW_NO_AUTO_UPDATE=1 brew autoremove --dry-run 2>/dev/null | grep -v -e '^==>' -e '^$' }
-(( dry )) || unneeded_before=(${(f)"$(unneeded)"})
-removing_brew=0
+# (brew uninstall also removes the libraries that only these packages needed)
 for pkg in $BREW_PACKAGES; do
   if ! recorded "brew $pkg"; then
     brew list --versions $pkg >/dev/null 2>&1 && kept $pkg
@@ -316,33 +312,19 @@ for pkg in $BREW_PACKAGES; do
     if (( dry )); then
       info "would empty uv's download cache, $uv_cache ($(du -sh $uv_cache | cut -f1))"
     elif uv cache clean >/dev/null 2>&1; then
+      rm -f $uv_cache/.lock && rmdir $uv_cache 2>/dev/null || true
       info "emptied uv's download cache, $uv_cache"
     fi
   fi
   if (( dry )); then
     info "would run: brew uninstall $pkg"
-    removing_brew=1
   elif HOMEBREW_NO_AUTO_UPDATE=1 brew uninstall $pkg >/dev/null 2>&1; then
     forget "brew $pkg"
     info "removed $pkg"
-    removing_brew=1
   else
     info "kept $pkg: Homebrew refused to remove it, usually because another package needs it"
   fi
 done
-if (( removing_brew && dry )); then
-  info "would also remove the libraries that only these packages needed"
-elif (( removing_brew )); then
-  leftover=(${(f)"$(unneeded)"})
-  leftover=(${leftover:|unneeded_before})
-  if (( ! $#leftover )); then
-    :
-  elif HOMEBREW_NO_AUTO_UPDATE=1 brew uninstall $leftover >/dev/null 2>&1; then
-    info "removed $#leftover libraries that only these packages needed"
-  else
-    info "kept these libraries, Homebrew refused to remove them: ${(j:, :)leftover}"
-  fi
-fi
 nothing
 
 # --- Done ------------------------------------------------------------------------

@@ -162,7 +162,7 @@ headset is the system input; you can choose another one in the
 ## Configuration
 
 The defaults are at the top of the scripts in `bin/`. To change something for your Mac
-only, copy `config.example` to `~/.config/kokoro-voice/config` and set the variables there.
+only, copy `config.example` to `~/.config/si2c/config` and set the variables there.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -220,7 +220,7 @@ The installer can be run again at any time; finished steps are skipped. It:
 3. installs `mlx-audio` (English voice and Whisper transcription) as a `uv` tool,
 4. creates a separate Python environment for the German voice in `~/.local/share/kokoro-de`,
 5. links the scripts from `bin/` into `~/.local/bin`, moving files that were in the way to
-   `~/.local/share/kokoro-voice/backup`,
+   `~/.local/share/si2c/backup`,
 6. downloads the three models (about 2.3 GB) and tests each one, also without network,
 7. installs the three shortcut services and sets their keys,
 8. adds the voice instructions from `claude/CLAUDE-voice.md` to `~/.claude/CLAUDE.md`, unless
@@ -234,6 +234,8 @@ The installer can be run again at any time; finished steps are skipped. It:
 
 **Updating:** `git pull` updates the scripts right away, because they are linked. Run
 `./install.sh` again only when an update changes dependencies or the shortcut services.
+Installed before the project was called Si2C? Run `./install.sh` once after pulling: it moves
+your settings from `~/.config/kokoro-voice` to `~/.config/si2c`.
 
 **Claude Code instructions:** the installer never changes voice sections that already exist
 in `~/.claude/CLAUDE.md`, so your own edits there stay. To take over a newer version of
@@ -252,8 +254,9 @@ as "kept". Depending on what the installer added, that is:
   other model uses them,
 - the two voice sections in `~/.claude/CLAUDE.md`; the rest of the file stays, and the
   previous version is kept as `CLAUDE.md.before-kokoro-uninstall`,
-- the settings in `~/.config/kokoro-voice` and the queues in `~/.cache`,
-- the Homebrew packages `ffmpeg`, `espeak-ng` and `uv`.
+- the settings in `~/.config/si2c` and the queues in `~/.cache`,
+- the Homebrew packages `ffmpeg`, `espeak-ng` and `uv`, the libraries only they needed, and
+  uv's download cache.
 
 | Option | Effect |
 |---|---|
@@ -266,7 +269,7 @@ as "kept". Depending on what the installer added, that is:
 Without the `.installed` file (for example after an installation by hand), the uninstaller
 stops without changing anything; use `--all --dry-run` to see what `--all` would remove.
 
-Never removed: the `Si2C` folder itself and the files in `~/.local/share/kokoro-voice/backup`.
+Never removed: the `Si2C` folder itself and the files in `~/.local/share/si2c/backup`.
 Microphone access for your terminal can be withdrawn in System Settings → Privacy & Security
 → Microphone.
 

@@ -19,7 +19,7 @@ setopt null_glob
 REPO=${0:A:h}
 BIN=$HOME/.local/bin
 DE_ENV=$HOME/.local/share/kokoro-de
-BACKUP=$HOME/.local/share/kokoro-voice/backup/$(date +%Y%m%d-%H%M%S)
+BACKUP=$HOME/.local/share/si2c/backup/$(date +%Y%m%d-%H%M%S)
 RECORD=$REPO/.installed
 HF_CACHE=${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub}
 MLX_AUDIO_VERSION=0.6.5
@@ -54,6 +54,29 @@ if ! command -v brew >/dev/null; then
 fi
 command -v brew >/dev/null || fail "Homebrew is required. Install it from https://brew.sh and run this again."
 info "macOS on Apple Silicon with Homebrew: ok"
+
+# Before the project was called Si2C, its settings and backups were in folders named
+# kokoro-voice. Move them, and update the install record and ~/.claude/CLAUDE.md to match.
+for old new in $HOME/.config/kokoro-voice $HOME/.config/si2c \
+               $HOME/.local/share/kokoro-voice $HOME/.local/share/si2c; do
+  [[ -d $old ]] || continue
+  if [[ -e $new ]]; then
+    info "Note: $old is from an earlier version; $new already exists, so it was left alone."
+    continue
+  fi
+  mv $old $new
+  info "Moved $old to $new"
+  if [[ -f $RECORD ]] && grep -qFx -- "path $old" $RECORD; then
+    awk -v o="path $old" -v n="path $new" '$0 == o { $0 = n } 1' $RECORD > $RECORD.tmp
+    cat $RECORD.tmp > $RECORD && rm -f $RECORD.tmp
+  fi
+done
+md=$HOME/.claude/CLAUDE.md old_path='~/.config/kokoro-voice/config' new_path='~/.config/si2c/config'
+if [[ -f $md ]] && grep -qF -- $old_path $md; then
+  content=$(<$md)
+  print -r -- "${content//$old_path/$new_path}" > $md
+  info "Updated the settings path in $md"
+fi
 
 # --- 2. Homebrew packages --------------------------------------------------------
 step "Installing Homebrew packages (ffmpeg, espeak-ng, uv)"
@@ -108,7 +131,7 @@ esac
 for model in $EN_MODEL $STT_MODEL $DE_MODEL; do
   [[ -e $HF_CACHE/models--${model//\//--} ]] || record "path $HF_CACHE/models--${model//\//--}"
 done
-for dir in $HOME/.config/kokoro-voice $HOME/.cache/kokoro-say $HOME/.cache/voice-ask; do
+for dir in $HOME/.config/si2c $HOME/.cache/kokoro-say $HOME/.cache/voice-ask; do
   [[ -e $dir ]] || record "path $dir"
 done
 if (( models )); then
@@ -198,7 +221,7 @@ if claude_path=$($BIN/kokoro-explain --which-claude); then
   info "Claude Code found: $claude_path"
 else
   info "Note: Claude Code was not found. The Explain shortcut needs it; Speak and Stop work without."
-  info "If it is installed somewhere unusual, set KOKORO_CLAUDE in ~/.config/kokoro-voice/config."
+  info "If it is installed somewhere unusual, set KOKORO_CLAUDE in ~/.config/si2c/config."
 fi
 info "Try it:  $BIN/kokoro-say \"Hello from Kokoro.\""
 info "The first spoken question (voice-ask) makes macOS ask for microphone access for your terminal."

@@ -1,5 +1,5 @@
 # Si2C settings for this machine only.
-# Copy to ~/.config/kokoro-voice/config and uncomment what you want to change.
+# Copy to ~/.config/si2c/config and uncomment what you want to change.
 # Every line is a plain VARIABLE=value; the values shown are the defaults.
 
 # --- English voice (kokoro-say) ---

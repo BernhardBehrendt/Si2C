@@ -5,7 +5,7 @@
 #   kokoro-explain --which-claude   print where Claude Code was found (exit 1 if not found)
 
 # Per-machine settings: KOKORO_* variables in this file override the defaults below.
-[[ -f $HOME/.config/kokoro-voice/config ]] && { set -a; source $HOME/.config/kokoro-voice/config; set +a }
+[[ -f $HOME/.config/si2c/config ]] && { set -a; source $HOME/.config/si2c/config; set +a }
 
 SAY=$HOME/.local/bin/kokoro-say
 MODEL=${KOKORO_EXPLAIN_MODEL:-sonnet}
@@ -49,7 +49,7 @@ mkdir -p $WORKDIR
 
 CLAUDE=$(find_claude)
 if [[ -z $CLAUDE ]]; then
-  print "Claude Code was not found. Install it, or set KOKORO_CLAUDE in ~/.config/kokoro-voice/config." > $LOG
+  print "Claude Code was not found. Install it, or set KOKORO_CLAUDE in ~/.config/si2c/config." > $LOG
   $SAY $flag "$missing_msg"
   exit 1
 fi

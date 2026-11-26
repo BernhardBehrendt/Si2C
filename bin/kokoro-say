@@ -8,7 +8,7 @@
 #   echo text | kokoro-say
 
 # Per-machine settings: KOKORO_* / VOICE_ASK_* variables in this file override the defaults below.
-[[ -f $HOME/.config/kokoro-voice/config ]] && { set -a; source $HOME/.config/kokoro-voice/config; set +a }
+[[ -f $HOME/.config/si2c/config ]] && { set -a; source $HOME/.config/si2c/config; set +a }
 
 VOICE=${KOKORO_VOICE:-af_heart}
 SPEED=${KOKORO_SPEED:-1.05}

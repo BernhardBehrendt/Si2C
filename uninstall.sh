@@ -22,7 +22,7 @@ REPO=${0:A:h}
 RECORD=$REPO/.installed
 BIN=$HOME/.local/bin
 DE_ENV=$HOME/.local/share/kokoro-de
-SHARE=$HOME/.local/share/kokoro-voice
+SHARE=$HOME/.local/share/si2c
 SERVICES=$HOME/Library/Services
 MD=$HOME/.claude/CLAUDE.md
 MD_BACKUP=$MD.before-kokoro-uninstall
@@ -289,7 +289,7 @@ fi
 
 # --- 8. Settings and state ---------------------------------------------------------
 step "Removing settings and speech queues"
-remove $HOME/.config/kokoro-voice
+remove $HOME/.config/si2c
 remove $HOME/.cache/kokoro-say
 remove $HOME/.cache/voice-ask
 nothing
@@ -297,23 +297,52 @@ nothing
 # --- 9. Homebrew packages ----------------------------------------------------------
 step "Removing the Homebrew packages the installer added"
 command -v brew >/dev/null || { [[ -x /opt/homebrew/bin/brew ]] && path+=(/opt/homebrew/bin) } || true
+# Libraries that no installed package needs any more. The list is taken before and after
+# removing the packages, so only the libraries these packages pulled in are removed.
+unneeded() { HOMEBREW_NO_AUTO_UPDATE=1 brew autoremove --dry-run 2>/dev/null | grep -v -e '^==>' -e '^$' }
+(( dry )) || unneeded_before=(${(f)"$(unneeded)"})
+removing_brew=0
 for pkg in $BREW_PACKAGES; do
   if ! recorded "brew $pkg"; then
     brew list --versions $pkg >/dev/null 2>&1 && kept $pkg
+    continue
   elif ! brew list --versions $pkg >/dev/null 2>&1; then
     (( dry )) || forget "brew $pkg"
-  elif (( dry )); then
+    continue
+  fi
+  found=1
+  # uv's download cache (PyTorch and the other Python packages) goes together with uv
+  if [[ $pkg == uv ]] && uv_cache=$(uv cache dir 2>/dev/null) && [[ -d $uv_cache ]]; then
+    if (( dry )); then
+      info "would empty uv's download cache, $uv_cache ($(du -sh $uv_cache | cut -f1))"
+    elif uv cache clean >/dev/null 2>&1; then
+      info "emptied uv's download cache, $uv_cache"
+    fi
+  fi
+  if (( dry )); then
     info "would run: brew uninstall $pkg"
-    found=1
+    removing_brew=1
   elif HOMEBREW_NO_AUTO_UPDATE=1 brew uninstall $pkg >/dev/null 2>&1; then
     forget "brew $pkg"
     info "removed $pkg"
-    found=1
+    removing_brew=1
   else
     info "kept $pkg: Homebrew refused to remove it, usually because another package needs it"
-    found=1
   fi
 done
+if (( removing_brew && dry )); then
+  info "would also remove the libraries that only these packages needed"
+elif (( removing_brew )); then
+  leftover=(${(f)"$(unneeded)"})
+  leftover=(${leftover:|unneeded_before})
+  if (( ! $#leftover )); then
+    :
+  elif HOMEBREW_NO_AUTO_UPDATE=1 brew uninstall $leftover >/dev/null 2>&1; then
+    info "removed $#leftover libraries that only these packages needed"
+  else
+    info "kept these libraries, Homebrew refused to remove them: ${(j:, :)leftover}"
+  fi
+fi
 nothing
 
 # --- Done ------------------------------------------------------------------------

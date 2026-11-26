@@ -11,7 +11,7 @@
 # Exit codes: 0 answer on stdout · 2 user cancelled · 3 nothing heard · 1 error
 
 # Per-machine settings: KOKORO_* / VOICE_ASK_* variables in this file override the defaults below.
-[[ -f $HOME/.config/kokoro-voice/config ]] && { set -a; source $HOME/.config/kokoro-voice/config; set +a }
+[[ -f $HOME/.config/si2c/config ]] && { set -a; source $HOME/.config/si2c/config; set +a }
 
 MIC=${VOICE_ASK_MIC:-}                           # microphone name; empty = the Mac's built-in one
 MODEL=${VOICE_ASK_MODEL:-mlx-community/whisper-large-v3-turbo-asr-fp16}

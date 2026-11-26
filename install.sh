@@ -1,5 +1,5 @@
 #!/bin/zsh
-# kokoro-voice installer: local text-to-speech and speech-to-text for macOS on Apple
+# Si2C installer: local text-to-speech and speech-to-text for macOS on Apple
 # Silicon, with read-aloud keyboard shortcuts and voice in/out for Claude Code.
 #
 #   ./install.sh                    install or update everything
@@ -8,6 +8,8 @@
 #   ./install.sh --skip-models      do not download and test the models now
 #
 # Safe to run again at any time: finished steps are detected and skipped.
+# Whatever the installer adds is noted in the file .installed in this folder, so that
+# ./uninstall.sh removes only that and leaves alone what was on the Mac before.
 # The scripts are linked from this checkout, so keep the folder where it is;
 # "git pull" then updates them without reinstalling.
 
@@ -18,10 +20,13 @@ REPO=${0:A:h}
 BIN=$HOME/.local/bin
 DE_ENV=$HOME/.local/share/kokoro-de
 BACKUP=$HOME/.local/share/kokoro-voice/backup/$(date +%Y%m%d-%H%M%S)
+RECORD=$REPO/.installed
+HF_CACHE=${HF_HUB_CACHE:-${HF_HOME:-$HOME/.cache/huggingface}/hub}
 MLX_AUDIO_VERSION=0.6.5
 SPACY_EN=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 EN_MODEL=mlx-community/Kokoro-82M-bf16
 STT_MODEL=mlx-community/whisper-large-v3-turbo-asr-fp16
+DE_MODEL=Thorsten-Voice/Kokoro
 
 shortcuts=1 claude_md=1 models=1
 for arg in "$@"; do
@@ -29,7 +34,7 @@ for arg in "$@"; do
     --skip-shortcuts) shortcuts=0 ;;
     --skip-claude-md) claude_md=0 ;;
     --skip-models) models=0 ;;
-    -h|--help) sed -n '2,13p' $0 | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,15p' $0 | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) print -u2 "Unknown option: $arg (try --help)"; exit 1 ;;
   esac
 done
@@ -37,6 +42,8 @@ done
 step() { print -P "\n%B==> $1%b" }
 info() { print "    $1" }
 fail() { print -u2 "\nERROR: $1"; exit 1 }
+# Notes one thing this installer adds, just before adding it. uninstall.sh reads the file.
+record() { grep -qFx -- "$1" $RECORD 2>/dev/null || print -r -- "$1" >> $RECORD }
 
 # --- 1. Checks -----------------------------------------------------------------
 step "Checking this Mac"
@@ -54,6 +61,7 @@ for pkg in ffmpeg espeak-ng uv; do
   if brew list --versions $pkg >/dev/null 2>&1; then
     info "$pkg: already installed"
   else
+    record "brew $pkg"
     HOMEBREW_NO_AUTO_UPDATE=1 brew install $pkg
   fi
 done
@@ -64,12 +72,14 @@ mkdir -p $BIN
 if [[ -x $BIN/mlx_audio.tts.generate && -x $BIN/mlx_audio.stt.generate ]]; then
   info "mlx-audio: already installed"
 else
+  record "tool mlx-audio"
   UV_TOOL_BIN_DIR=$BIN uv tool install --python 3.12 "mlx-audio==$MLX_AUDIO_VERSION" \
     --with "misaki[en]" --with "en-core-web-sm @ $SPACY_EN"
 fi
 
 # --- 4. German voice (separate environment) --------------------------------------
 step "Installing the German voice environment ($DE_ENV)"
+[[ -e $DE_ENV ]] || record "path $DE_ENV"
 [[ -x $DE_ENV/bin/python ]] || uv venv --python 3.12 $DE_ENV
 uv pip install --quiet --python $DE_ENV/bin/python -r $REPO/requirements-de.txt
 info "German environment: ok"
@@ -83,6 +93,7 @@ for script in $REPO/bin/*; do
     mv $target $BACKUP/
     info "${script:t}: existing file moved to $BACKUP"
   fi
+  [[ ${target:A} == ${script:A} ]] || record "path $target"
   ln -sfn $script $target
   info "${script:t}"
 done
@@ -92,6 +103,14 @@ case ":$PATH:" in
 esac
 
 # --- 6. Models -------------------------------------------------------------------
+# Models, settings and queues that are not on this Mac yet will be created by this setup,
+# now or on first use, so they are noted as added by it.
+for model in $EN_MODEL $STT_MODEL $DE_MODEL; do
+  [[ -e $HF_CACHE/models--${model//\//--} ]] || record "path $HF_CACHE/models--${model//\//--}"
+done
+for dir in $HOME/.config/kokoro-voice $HOME/.cache/kokoro-say $HOME/.cache/voice-ask; do
+  [[ -e $dir ]] || record "path $dir"
+done
 if (( models )); then
   step "Downloading the models and testing them (about 2.3 GB on first run)"
   tmp=$(mktemp -d)
@@ -133,10 +152,13 @@ if (( shortcuts )); then
   step "Installing the keyboard-shortcut services"
   mkdir -p $HOME/Library/Services
   for workflow in $REPO/services/*.workflow; do
+    [[ -e "$HOME/Library/Services/${workflow:t}" ]] || record "path $HOME/Library/Services/${workflow:t}"
     rm -rf "$HOME/Library/Services/${workflow:t}"
     cp -R "$workflow" "$HOME/Library/Services/"
   done
   bind() {  # menu title, key ("@^s" = Command+Control+S)
+    defaults read pbs NSServicesStatus 2>/dev/null | grep -qF "(null) - $1 - runWorkflowAsService" ||
+      record "key $1"
     defaults write pbs NSServicesStatus -dict-add "\"(null) - $1 - runWorkflowAsService\"" \
       "{ \"enabled_context_menu\" = 1; \"enabled_services_menu\" = 1; \"key_equivalent\" = \"$2\"; \"presentation_modes\" = { ContextMenu = 1; ServicesMenu = 1; }; }"
   }
@@ -156,10 +178,12 @@ if (( claude_md )); then
   step "Adding the voice sections to ~/.claude/CLAUDE.md"
   mkdir -p $HOME/.claude
   md=$HOME/.claude/CLAUDE.md
+  [[ -e $md ]] || record "claude-md file"
   touch $md
   if grep -q "^## Spoken output (Kokoro)" $md; then
     info "Already present: left unchanged"
   else
+    record "claude-md sections"
     [[ -s $md ]] && print >> $md
     cat $REPO/claude/CLAUDE-voice.md >> $md
     info "Added 'Spoken output (Kokoro)' and 'Spoken questions (voice-ask)'. Speech starts OFF; say \"speak to me\" to Claude to turn it on."

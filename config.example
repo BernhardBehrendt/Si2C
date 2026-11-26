@@ -1,14 +1,14 @@
-# kokoro-voice settings for this machine only.
+# Si2C settings for this machine only.
 # Copy to ~/.config/kokoro-voice/config and uncomment what you want to change.
 # Every line is a plain VARIABLE=value; the values shown are the defaults.
 
 # --- English voice (kokoro-say) ---
 #KOKORO_VOICE=af_heart          # Kokoro voice name
-#KOKORO_SPEED=1.15              # speaking speed
+#KOKORO_SPEED=1.05              # speaking speed
 #KOKORO_LANG=a                  # a = American English, b = British English
 
 # --- German voice (kokoro-say, kokoro-de-gen) ---
-#KOKORO_DE_SPEED=1.12           # real tempo of the finished audio, 1.0 = natural
+#KOKORO_DE_SPEED=1.03           # real tempo of the finished audio, 1.0 = natural
 #KOKORO_DE_REPO=Thorsten-Voice/Kokoro
 #KOKORO_DE_VOICE=thorsten       # voice name inside that repository
 

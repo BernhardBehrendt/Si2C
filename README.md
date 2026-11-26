@@ -352,3 +352,8 @@ Design decisions worth knowing before changing things:
   dataset, made with [kikiri-tts](https://github.com/semidark/kikiri-tts).
 - [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) by OpenAI
   (MIT), converted for MLX by [mlx-community](https://huggingface.co/mlx-community).
+
+## License
+
+The scripts in this repository are under the [MIT License](LICENSE). The models are
+downloaded during installation and keep their own licenses, listed above.

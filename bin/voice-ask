@@ -87,9 +87,10 @@ fi
 # --- record ---
 # Without a configured microphone, use the built-in one (never AirPods or other headsets,
 # even when they are the system default); fall back to the system default input.
+# ffmpeg 9 and later list each device as "Name  [uid:…]", but open it only by its plain name.
 if [[ -z $MIC ]]; then
   MIC=$($FFMPEG -hide_banner -f avfoundation -list_devices true -i "" 2>&1 |
-    sed -n '/audio devices/,$p' | sed -n 's/.*\] \[[0-9]*\] //p' |
+    sed -n '/audio devices/,$p' | sed -n 's/.*\] \[[0-9]*\] //p' | sed 's/  \[uid:.*\]$//' |
     grep -m1 -E '^(MacBook|iMac|Mac|Built-in).*Micro(ph|f)on')
   [[ -z $MIC ]] && MIC=default
 fi

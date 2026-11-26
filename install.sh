@@ -224,6 +224,6 @@ else
   info "Note: Claude Code was not found. The Explain shortcut needs it; Speak and Stop work without."
   info "If it is installed somewhere unusual, set KOKORO_CLAUDE in ~/.config/si2c/config."
 fi
-info "Try it:  $BIN/kokoro-say \"Hello from Kokoro.\""
+info "Try it:  $BIN/kokoro-say \"Hello from Si2C.\""
 info "The first spoken question (voice-ask) makes macOS ask for microphone access for your terminal."
 info "If a shortcut does not react in an app that was already open, quit and reopen that app once."
